@@ -99,7 +99,17 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class DashboardPage extends StatefulWidget { final ValueChanged<int> Navigate; const DashboardPage({super.key,required this.onNavigate}); @override State<DashboardPage> createState()=>_DashboardPageState(); }
+class DashboardPage extends StatefulWidget {
+  final ValueChanged<int> onNavigate;
+
+  const DashboardPage({
+    super.key,
+    required this.onNavigate,
+  });
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
 class _DashboardPageState extends State<DashboardPage>{ Map<String,double> data={}; int count=0; @override void initState(){super.initState();load();} Future<void> load()async{final d=await AppDb.instance.summary();final pdt=await AppDb.instance.products();if(mounted)setState((){data=d;count=pdt.length;});}
  @override Widget build(BuildContext context)=>RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(16),children:[Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:const Color(0xFF151515),borderRadius:BorderRadius.circular(20)),child:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.asset('assets/barakah_logo.png',width:88,height:88,fit:BoxFit.cover)),const SizedBox(width:14),const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('BARAKAH',style:TextStyle(color:Color(0xFFE3BD60),fontSize:22,fontWeight:FontWeight.w900,letterSpacing:2)),Text('SERVICE CENTRE',style:TextStyle(color:Colors.white,fontSize:11,letterSpacing:2)),SizedBox(height:8),Text('Business Manager',style:TextStyle(color:Colors.white70))]))])),const SizedBox(height:18),const Text('আজকের সারাংশ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:10),Wrap(spacing:10,runSpacing:10,children:[Metric(label:'আজকের বিক্রি',value:money.format(data['sales']??0),icon:Icons.shopping_cart_outlined),Metric(label:'আজকের জমা',value:money.format(data['paid']??0),icon:Icons.payments_outlined),Metric(label:'আজকের খরচ',value:money.format(data['expense']??0),icon:Icons.receipt_long),Metric(label:'মোট বাকি',value:money.format(data['allDue']??0),icon:Icons.pending_actions)]),const SizedBox(height:18),Card(elevation:0,child:ListTile(leading:const Icon(Icons.inventory_2,color:brand),title:const Text('পণ্যের ধরন'),trailing:Text('$count',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)))),const SizedBox(height:16),const Text('দ্রুত কাজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:8),GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:2.6,mainAxisSpacing:8,crossAxisSpacing:8,children:[Quick(icon:Icons.add_box,label:'পণ্য যোগ',tap:()=>widget.onNavigate(1)),Quick(icon:Icons.point_of_sale,label:'নতুন বিক্রয়',tap:()=>widget.onNavigate(2)),Quick(icon:Icons.account_balance_wallet,label:'বাকি আদায়',tap:()=>widget.onNavigate(3)),Quick(icon:Icons.money_off,label:'খরচ যোগ',tap:()=>widget.onNavigate(4))]),const SizedBox(height:12),const Text('তথ্য এই ডিভাইসের SQLite ডেটাবেজে সংরক্ষিত হচ্ছে। ক্লাউড সিঙ্ক ও কর্মচারী লগইন পরবর্তী সংস্করণে যুক্ত হবে.',style:TextStyle(color:Colors.black54,fontSize:12))])); }
 }
