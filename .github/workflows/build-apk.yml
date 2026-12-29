@@ -1,0 +1,36 @@
+name: Build Barakah APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fix project folders
+        run: |
+          mkdir -p lib assets
+          if [ -f main.dart ]; then mv main.dart lib/main.dart; fi
+          if [ -f barakah_logo.png ]; then mv barakah_logo.png assets/barakah_logo.png; fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Android files
+        run: flutter create --platforms=android --org com.barakah .
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Barakah-Business-Manager-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
