@@ -135,12 +135,339 @@ class SaleDialog extends StatefulWidget{final List<Map<String,Object?>> products
 class _SaleDialogState extends State<SaleDialog>{Map<String,Object?>? product;final qty=TextEditingController(text:'1'),price=TextEditingController(),customer=TextEditingController(),phone=TextEditingController(),paid=TextEditingController();String method='Cash';DateTime? dueDate;bool busy=false;double val(TextEditingController c)=>double.tryParse(c.text)??0;@override void initState(){super.initState();product=widget.products.first;price.text='${(product!['price'] as num)}';paid.text=price.text;}@override void dispose(){for(final c in [qty,price,customer,phone,paid]){c.dispose();}super.dispose();}double get total=>val(qty)*val(price);@override Widget build(BuildContext context)=>AlertDialog(title:const Text('নতুন বিক্রয়'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<Map<String,Object?>>(value:product,decoration:const InputDecoration(labelText:'পণ্য',border:OutlineInputBorder()),items:widget.products.map((x)=>DropdownMenuItem(value:x,child:Text('${x['name']} (স্টক ${(x['stock'] as num)})'))).toList(),onChanged:(v){setState(()=>product=v);if(v!=null){price.text='${v['price']}';paid.text='${(val(qty))*val(price)}';}}),const SizedBox(height:10),rowField(qty,'পরিমাণ'),rowField(price,'প্রতি পিস বিক্রয়মূল্য'),field(customer,'কাস্টমারের নাম'),field(phone,'মোবাইল নম্বর'),Align(alignment:Alignment.centerLeft,child:Text('মোট: ${money.format(total)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),const SizedBox(height:8),rowField(paid,'এখন জমা'),DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'পেমেন্ট মেথড',border:OutlineInputBorder()),items:['Cash','bKash','Nagad','Bank','Card','Other'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>method=v??'Cash')),if(val(paid)<total)TextButton.icon(onPressed:()async{final d=await showDatePicker(context:context,firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:3650)),initialDate:DateTime.now().add(const Duration(days:7)));if(d!=null)setState(()=>dueDate=d);},icon:const Icon(Icons.alarm),label:Text(dueDate==null?'বাকি দেওয়ার তারিখ নির্বাচন':'বাকি দেওয়ার তারিখ: ${DateFormat('dd/MM/yyyy').format(dueDate!)}'))]))),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('বাতিল')),FilledButton(onPressed:busy?null:()async{if(product==null||val(qty)<=0||val(price)<0||val(paid)>total)return;if(val(paid)<total&&dueDate==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বাকির জন্য পরিশোধের তারিখ দিন')));return;}setState(()=>busy=true);try{await AppDb.instance.createSale(product:product!,qty:val(qty),price:val(price),customer:customer.text,phone:phone.text,paid:val(paid),method:method,dueDate:dueDate?.millisecondsSinceEpoch);if(context.mounted){Navigator.pop(context,true);}}catch(e){if(context.mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}},child:const Text('বিক্রয় সংরক্ষণ'))]);}
 Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.only(top:9),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),isDense:true)));Widget rowField(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.only(top:9),child:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),isDense:true)));}
 
-class DuesPage extends StatefulWidget{final VoidCallback onChanged;const DuesPage({super.key,required this.onChanged});@override State<DuesPage>createState()=>_DuesPageState();}
-class _DuesPageState extends State<DuesPage>{List<Map<String,Object?>> dues=[];@override void initState(){super.initState();load();}Future<void>load()async{final s=await AppDb.instance.sales();if(mounted)setState(()=>dues=s.where((x)=>(x['due'] as num)>0).toList());}Future<void>collect(Map<String,Object?>x)async{final amount=TextEditingController(text:'${x['due']}');String method='Cash';final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setD)=>AlertDialog(title:const Text('বাকি আদায়'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('বকেয়া: ${money.format((x['due'] as num).toDouble())}'),TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'আদায়ের পরিমাণ')),DropdownButtonFormField<String>(value:method,items:['Cash','bKash','Nagad','Bank','Card','Other'].map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),onChanged:(v)=>setD(()=>method=v??'Cash'))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('জমা করুন'))]));if(ok==true){try{await AppDb.instance.collectDue(x['id'] as int,double.parse(amount.text),method);await load();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}
-@override Widget build(BuildContext context)=>dues.isEmpty?const Center(child:Text('কোনো বকেয়া নেই')):ListView.builder(padding:const EdgeInsets.all(12),itemCount:dues.length,itemBuilder:(c,i){final x=dues[i];final dueDate=x['due_date'] as int?;final overdue=dueDate!=null&&dueDate<DateTime.now().millisecondsSinceEpoch;return Card(elevation:0,child:ListTile(leading:Icon(overdue?Icons.warning_amber:Icons.schedule,color:overdue?Colors.red:brand),title:Text('${x['customer']??'নাম নেই'} • ${money.format((x['due'] as num).toDouble())}'),subtitle:Text('${x['invoice']}  •  ${dueDate==null?'তারিখ নেই':dateText(dueDate)}${overdue?' • মেয়াদ পেরিয়েছে':''}'),trailing:TextButton(onPressed:()=>collect(x),child:const Text('আদায়'))));});}
+class DuesPage extends StatefulWidget {
+  final VoidCallback onChanged;
+  const DuesPage({super.key, required this.onChanged});
 
-class MorePage extends StatefulWidget{final VoidCallback onChanged;const MorePage({super.key,required this.onChanged});@override State<MorePage>createState()=>_MorePageState();}
-class _MorePageState extends State<MorePage>{List<Map<String,Object?>> rows=[];@override void initState(){super.initState();load();}Future<void>load()async{final x=await AppDb.instance.expenses();if(mounted)setState(()=>rows=x);}Future<void>add()async{final ok=await showDialog<bool>(context:context,builder:(_)=>const ExpenseDialog());if(ok==true){await load();widget.onChanged();}}
-@override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[Card(elevation:0,child:ListTile(leading:const Icon(Icons.money_off,color:brand),title:const Text('খরচ ব্যবস্থাপনা'),subtitle:const Text('দোকানের দৈনন্দিন খরচ যোগ করুন'),trailing:FilledButton(onPressed:add,child:const Text('খরচ যোগ')))),const Padding(padding:EdgeInsets.fromLTRB(4,16,4,8),child:Text('সাম্প্রতিক খরচ',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),if(rows.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো খরচ যোগ করা হয়নি',textAlign:TextAlign.center)) else ...rows.map((x)=>Card(elevation:0,child:ListTile(title:Text('${x['title']}'),subtitle:Text('${x['category']} • ${dateText(x['created_at'] as int)}'),trailing:Text(money.format((x['amount'] as num).toDouble()),style:const TextStyle(fontWeight:FontWeight.bold))))),const SizedBox(height:12),Card(elevation:0,child:const ListTile(leading:Icon(Icons.cloud_sync_outlined),title:Text('অনলাইন ব্যাকআপ ও সিঙ্ক'),subtitle:Text('পরবর্তী সংস্করণে সার্ভার, লগইন ও ডিভাইস সিঙ্ক যুক্ত হবে।'))),Card(elevation:0,child:const ListTile(leading:Icon(Icons.groups_outlined),title:Text('কর্মচারী ও অনুমতি'),subtitle:Text('মালিক/কর্মচারী লগইন পরবর্তী সংস্করণে যুক্ত হবে।')))]);}
-class ExpenseDialog extends StatefulWidget{const ExpenseDialog({super.key});@override State<ExpenseDialog>createState()=>_ExpenseDialogState();}
-class _ExpenseDialogState extends State<ExpenseDialog>{final title=TextEditingController(),amount=TextEditingController(),note=TextEditingController();String category='অন্যান্য';@override void dispose(){title.dispose();amount.dispose();note.dispose();super.dispose();}@override Widget build(BuildContext context)=>AlertDialog(title:const Text('নতুন খরচ'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:title,decoration:const InputDecoration(labelText:'খরচের বিবরণ')),TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'টাকার পরিমাণ')),DropdownButtonFormField<String>(value:category,decoration:const InputDecoration(labelText:'ক্যাটাগরি'),items:['ভাড়া','বিদ্যুৎ বিল','বেতন','পরিবহন','খাবার','অন্যান্য'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'অন্যান্য')),TextField(controller:note,decoration:const InputDecoration(labelText:'নোট (ঐচ্ছিক)'))]),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('বাতিল')),FilledButton(onPressed:()async{final a=double.tryParse(amount.text)??0;if(title.text.trim().isEmpty||a<=0)return;await AppDb.instance.addExpense(title.text,category,a,note.text);if(context.mounted)Navigator.pop(context,true);},child:const Text('সংরক্ষণ'))]);}
+  @override
+  State<DuesPage> createState() => _DuesPageState();
+}
+
+class _DuesPageState extends State<DuesPage> {
+  List<Map<String, Object?>> dues = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    final s = await AppDb.instance.sales();
+    if (mounted) {
+      setState(() {
+        dues = s.where((x) => (x['due'] as num) > 0).toList();
+      });
+    }
+  }
+
+  Future<void> collect(Map<String, Object?> x) async {
+    final amount = TextEditingController(text: '${x['due']}');
+    String method = 'Cash';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          return AlertDialog(
+            title: const Text('বাকি আদায়'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'বকেয়া: ${money.format((x['due'] as num).toDouble())}',
+                ),
+                TextField(
+                  controller: amount,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'আদায়ের পরিমাণ',
+                  ),
+                ),
+                DropdownButtonFormField<String>(
+                  value: method,
+                  items: ['Cash', 'bKash', 'Nagad', 'Bank', 'Card', 'Other']
+                      .map((m) => DropdownMenuItem(
+                            value: m,
+                            child: Text(m),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setD(() => method = v ?? 'Cash'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('বাতিল'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('জমা করুন'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (ok == true) {
+      try {
+        await AppDb.instance.collectDue(
+          x['id'] as int,
+          double.parse(amount.text),
+          method,
+        );
+        await load();
+        widget.onChanged();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())),
+          );
+        }
+      }
+    }
+
+    amount.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return dues.isEmpty
+        ? const Center(child: Text('কোনো বকেয়া নেই'))
+        : ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: dues.length,
+            itemBuilder: (c, i) {
+              final x = dues[i];
+              final dueDate = x['due_date'] as int?;
+              final overdue = dueDate != null &&
+                  dueDate < DateTime.now().millisecondsSinceEpoch;
+
+              return Card(
+                elevation: 0,
+                child: ListTile(
+                  leading: Icon(
+                    overdue ? Icons.warning_amber : Icons.schedule,
+                    color: overdue ? Colors.red : brand,
+                  ),
+                  title: Text(
+                    '${x['customer'] ?? 'নাম নেই'} • '
+                    '${money.format((x['due'] as num).toDouble())}',
+                  ),
+                  subtitle: Text(
+                    '${x['invoice']} • '
+                    '${dueDate == null ? 'তারিখ নেই' : dateText(dueDate)}'
+                    '${overdue ? ' • মেয়াদ পেরিয়েছে' : ''}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => collect(x),
+                    child: const Text('আদায়'),
+                  ),
+                ),
+              );
+            },
+          );
+  }
+}
+
+class MorePage extends StatefulWidget {
+  final VoidCallback onChanged;
+  const MorePage({super.key, required this.onChanged});
+
+  @override
+  State<MorePage> createState() => _MorePageState();
+}
+
+class _MorePageState extends State<MorePage> {
+  List<Map<String, Object?>> rows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    final x = await AppDb.instance.expenses();
+    if (mounted) setState(() => rows = x);
+  }
+
+  Future<void> add() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => const ExpenseDialog(),
+    );
+
+    if (ok == true) {
+      await load();
+      widget.onChanged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Card(
+          elevation: 0,
+          child: ListTile(
+            leading: const Icon(Icons.money_off, color: brand),
+            title: const Text('খরচ ব্যবস্থাপনা'),
+            subtitle: const Text('দোকানের দৈনন্দিন খরচ যোগ করুন'),
+            trailing: FilledButton(
+              onPressed: add,
+              child: const Text('খরচ যোগ'),
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
+          child: Text(
+            'সাম্প্রতিক খরচ',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+        ),
+        if (rows.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'এখনো কোনো খরচ যোগ করা হয়নি',
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          ...rows.map(
+            (x) => Card(
+              elevation: 0,
+              child: ListTile(
+                title: Text('${x['title']}'),
+                subtitle: Text(
+                  '${x['category']} • ${dateText(x['created_at'] as int)}',
+                ),
+                trailing: Text(
+                  money.format((x['amount'] as num).toDouble()),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Card(
+          elevation: 0,
+          child: const ListTile(
+            leading: Icon(Icons.cloud_sync_outlined),
+            title: Text('অনলাইন ব্যাকআপ ও সিঙ্ক'),
+            subtitle: Text(
+              'পরবর্তী সংস্করণে সার্ভার, লগইন ও ডিভাইস সিঙ্ক যুক্ত হবে।',
+            ),
+          ),
+        ),
+        Card(
+          elevation: 0,
+          child: const ListTile(
+            leading: Icon(Icons.groups_outlined),
+            title: Text('কর্মচারী ও অনুমতি'),
+            subtitle: Text(
+              'মালিক/কর্মচারী লগইন পরবর্তী সংস্করণে যুক্ত হবে।',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ExpenseDialog extends StatefulWidget {
+  const ExpenseDialog({super.key});
+
+  @override
+  State<ExpenseDialog> createState() => _ExpenseDialogState();
+}
+
+class _ExpenseDialogState extends State<ExpenseDialog> {
+  final title = TextEditingController();
+  final amount = TextEditingController();
+  final note = TextEditingController();
+
+  String category = 'অন্যান্য';
+
+  @override
+  void dispose() {
+    title.dispose();
+    amount.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('নতুন খরচ'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: title,
+            decoration: const InputDecoration(
+              labelText: 'খরচের বিবরণ',
+            ),
+          ),
+          TextField(
+            controller: amount,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'টাকার পরিমাণ',
+            ),
+          ),
+          DropdownButtonFormField<String>(
+            value: category,
+            decoration: const InputDecoration(labelText: 'ক্যাটাগরি'),
+            items: ['ভাড়া', 'বিদ্যুৎ বিল', 'বেতন', 'পরিবহন', 'খাবার', 'অন্যান্য']
+                .map((x) => DropdownMenuItem(
+                      value: x,
+                      child: Text(x),
+                    ))
+                .toList(),
+            onChanged: (v) => setState(() => category = v ?? 'অন্যান্য'),
+          ),
+          TextField(
+            controller: note,
+            decoration: const InputDecoration(
+              labelText: 'নোট (ঐচ্ছিক)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('বাতিল'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final a = double.tryParse(amount.text) ?? 0;
+
+            if (title.text.trim().isEmpty || a <= 0) return;
+
+            await AppDb.instance.addExpense(
+              title.text,
+              category,
+              a,
+              note.text,
+            );
+
+            if (context.mounted) {
+              Navigator.pop(context, true);
+            }
+          },
+          child: const Text('সংরক্ষণ'),
+        ),
+      ],
+    );
+  }
+}
