@@ -141,9 +141,265 @@ Future<Uint8List> receiptBytes(int id) async {
 }
 Future<void> makeReceipt(int id) async { try { final bytes=await receiptBytes(id); if(!mounted)return; showModalBottomSheet(context:context,builder:(ctx)=>SafeArea(child:Wrap(children:[ListTile(leading:const Icon(Icons.print),title:const Text('প্রিন্ট'),onTap:()async{Navigator.pop(ctx);await Printing.layoutPdf(onLayout:(_)=>bytes);}),ListTile(leading:const Icon(Icons.share),title:const Text('WhatsApp / অন্য অ্যাপে শেয়ার'),onTap:()async{Navigator.pop(ctx);final dir=await getTemporaryDirectory();final file=File('${dir.path}/Barakah_Receipt_$id.pdf');await file.writeAsBytes(bytes);await Share.shareXFiles([XFile(file.path)],text:'Barakah Service Centre receipt');})]))); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('রসিদ তৈরি করা যায়নি: $e')));} }
 @override Widget build(BuildContext context)=>Scaffold(backgroundColor:Colors.transparent,floatingActionButton:FloatingActionButton.extended(onPressed:newSale,backgroundColor:brand,foregroundColor:Colors.white,icon:const Icon(Icons.add_shopping_cart),label:const Text('নতুন বিক্রয়')),body:history.isEmpty?const Center(child:Text('এখনো কোনো বিক্রয় নেই')):ListView.builder(padding:const EdgeInsets.all(12),itemCount:history.length,itemBuilder:(c,i){final x=history[i];return Card(elevation:0,child:ListTile(leading:const CircleAvatar(child:Icon(Icons.receipt_long)),title:Text('${x['invoice']} • ${x['customer']??''}'),subtitle:Text('${dateText(x['created_at'] as int)}  •  ${x['method']}\nজমা ${money.format((x['paid'] as num).toDouble())} | বাকি ${money.format((x['due'] as num).toDouble())}'),isThreeLine:true,trailing:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(money.format((x['total'] as num).toDouble()),style:const TextStyle(fontWeight:FontWeight.bold)),IconButton(tooltip:'রসিদ তৈরি / শেয়ার',visualDensity:VisualDensity.compact,onPressed:()=>makeReceipt(x['id'] as int),icon:const Icon(Icons.picture_as_pdf,color:brand))])));}));}
-class SaleDialog extends StatefulWidget{final List<Map<String,Object?>> products;const SaleDialog({super.key,required this.products});@override State<SaleDialog>createState()=>_SaleDialogState();}
-class _SaleDialogState extends State<SaleDialog>{Map<String,Object?>? product;final qty=TextEditingController(text:'1'),price=TextEditingController(),customer=TextEditingController(),phone=TextEditingController(),paid=TextEditingController();String method='Cash';DateTime? dueDate;bool busy=false;double val(TextEditingController c)=>double.tryParse(c.text)??0;@override void initState(){super.initState();product=widget.products.first;price.text='${(product!['price'] as num)}';paid.text=price.text;}@override void dispose(){for(final c in [qty,price,customer,phone,paid]){c.dispose();}super.dispose();}double get total=>val(qty)*val(price);@override Widget build(BuildContext context)=>AlertDialog(title:const Text('নতুন বিক্রয়'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<Map<String,Object?>>(value:product,decoration:const InputDecoration(labelText:'পণ্য',border:OutlineInputBorder()),items:widget.products.map((x)=>DropdownMenuItem(value:x,child:Text('${x['name']} (স্টক ${(x['stock'] as num)})'))).toList(),onChanged:(v){setState(()=>product=v);if(v!=null){price.text='${v['price']}';paid.text='${(val(qty))*val(price)}';}}),const SizedBox(height:10),rowField(qty,'পরিমাণ'),rowField(price,'প্রতি পিস বিক্রয়মূল্য'),field(customer,'কাস্টমারের নাম'),field(phone,'মোবাইল নম্বর'),Align(alignment:Alignment.centerLeft,child:Text('মোট: ${money.format(total)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),const SizedBox(height:8),rowField(paid,'এখন জমা'),DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'পেমেন্ট মেথড',border:OutlineInputBorder()),items:['Cash','bKash','Nagad','Bank','Card','Other'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>method=v??'Cash')),if(val(paid)<total)TextButton.icon(onPressed:()async{final d=await showDatePicker(context:context,firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:3650)),initialDate:DateTime.now().add(const Duration(days:7)));if(d!=null)setState(()=>dueDate=d);},icon:const Icon(Icons.alarm),label:Text(dueDate==null?'বাকি দেওয়ার তারিখ নির্বাচন':'বাকি দেওয়ার তারিখ: ${DateFormat('dd/MM/yyyy').format(dueDate!)}'))]))),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('বাতিল')),FilledButton(onPressed:busy?null:()async{if(product==null||val(qty)<=0||val(price)<0||val(paid)>total)return;if(val(paid)<total&&dueDate==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বাকির জন্য পরিশোধের তারিখ দিন')));return;}setState(()=>busy=true);try{await AppDb.instance.createSale(product:product!,qty:val(qty),price:val(price),customer:customer.text,phone:phone.text,paid:val(paid),method:method,dueDate:dueDate?.millisecondsSinceEpoch);if(context.mounted){Navigator.pop(context,true);}}catch(e){if(context.mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}},child:const Text('বিক্রয় সংরক্ষণ'))]);}
-Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.only(top:9),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),isDense:true)));Widget rowField(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.only(top:9),child:TextField(controller:c,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),isDense:true)));}
+
+class SaleDialog extends StatefulWidget {
+  final List<Map<String, Object?>> products;
+
+  const SaleDialog({
+    super.key,
+    required this.products,
+  });
+
+  @override
+  State<SaleDialog> createState() => _SaleDialogState();
+}
+
+class _SaleDialogState extends State<SaleDialog> {
+  Map<String, Object?>? product;
+
+  final qty = TextEditingController(text: '1');
+  final price = TextEditingController();
+  final customer = TextEditingController();
+  final phone = TextEditingController();
+  final paid = TextEditingController();
+
+  String method = 'Cash';
+  DateTime? dueDate;
+  bool busy = false;
+
+  double val(TextEditingController c) =>
+      double.tryParse(c.text.trim()) ?? 0;
+
+  double get total => val(qty) * val(price);
+
+  @override
+  void initState() {
+    super.initState();
+
+    if (widget.products.isNotEmpty) {
+      product = widget.products.first;
+      price.text = '${product!['price']}';
+      paid.text = price.text;
+    }
+  }
+
+  @override
+  void dispose() {
+    qty.dispose();
+    price.dispose();
+    customer.dispose();
+    phone.dispose();
+    paid.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('নতুন বিক্রয়'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<Map<String, Object?>>(
+                value: product,
+                decoration: const InputDecoration(
+                  labelText: 'পণ্য',
+                  border: OutlineInputBorder(),
+                ),
+                items: widget.products.map((x) {
+                  return DropdownMenuItem(
+                    value: x,
+                    child: Text(
+                      '${x['name']} (স্টক ${x['stock']})',
+                    ),
+                  );
+                }).toList(),
+                onChanged: (v) {
+                  setState(() {
+                    product = v;
+                    if (v != null) {
+                      price.text = '${v['price']}';
+                      paid.text = '${val(qty) * val(price)}';
+                    }
+                  });
+                },
+              ),
+
+              const SizedBox(height: 10),
+
+              rowField(qty, 'পরিমাণ'),
+              rowField(price, 'প্রতি পিস বিক্রয়মূল্য'),
+              field(customer, 'কাস্টমারের নাম'),
+              field(phone, 'মোবাইল নম্বর'),
+
+              const SizedBox(height: 10),
+
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'মোট: ${money.format(total)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              rowField(paid, 'এখন জমা'),
+
+              DropdownButtonFormField<String>(
+                value: method,
+                decoration: const InputDecoration(
+                  labelText: 'পেমেন্ট মেথড',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  'Cash',
+                  'bKash',
+                  'Nagad',
+                  'Bank',
+                  'Card',
+                  'Other',
+                ].map((x) {
+                  return DropdownMenuItem(
+                    value: x,
+                    child: Text(x),
+                  );
+                }).toList(),
+                onChanged: (v) {
+                  setState(() => method = v ?? 'Cash');
+                },
+              ),
+
+              if (val(paid) < total)
+                TextButton.icon(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime.now().add(
+                        const Duration(days: 3650),
+                      ),
+                      initialDate: DateTime.now().add(
+                        const Duration(days: 7),
+                      ),
+                    );
+
+                    if (d != null) {
+                      setState(() => dueDate = d);
+                    }
+                  },
+                  icon: const Icon(Icons.alarm),
+                  label: Text(
+                    dueDate == null
+                        ? 'বাকি দেওয়ার তারিখ নির্বাচন'
+                        : 'বাকি দেওয়ার তারিখ: '
+                          '${DateFormat('dd/MM/yyyy').format(dueDate!)}',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('বাতিল'),
+        ),
+
+        FilledButton(
+          onPressed: busy
+              ? null
+              : () async {
+                  if (product == null ||
+                      val(qty) <= 0 ||
+                      val(price) < 0 ||
+                      val(paid) < 0 ||
+                      val(paid) > total) {
+                    return;
+                  }
+
+                  if (val(paid) < total && dueDate == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'বাকির জন্য পরিশোধের তারিখ দিন',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+
+                  setState(() => busy = true);
+
+                  try {
+                    await AppDb.instance.createSale(
+                      product: product!,
+                      qty: val(qty),
+                      price: val(price),
+                      customer: customer.text,
+                      phone: phone.text,
+                      paid: val(paid),
+                      method: method,
+                      dueDate: dueDate?.millisecondsSinceEpoch,
+                    );
+
+                    if (context.mounted) {
+                      Navigator.pop(context, true);
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      setState(() => busy = false);
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.toString())),
+                      );
+                    }
+                  }
+                },
+          child: const Text('বিক্রয় সংরক্ষণ'),
+        ),
+      ],
+    );
+  }
+
+  Widget field(TextEditingController c, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: TextField(
+        controller: c,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+        ),
+      ),
+    );
+  }
+
+  Widget rowField(TextEditingController c, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: TextField(
+        controller: c,
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+        ),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+        ),
+      ),
+    );
+  }
+}
+
 
 class DuesPage extends StatefulWidget {
   final VoidCallback onChanged;
